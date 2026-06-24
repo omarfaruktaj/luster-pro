@@ -1,0 +1,324 @@
+// Prisma schema for Dubai Mobile Car Wash & Detailing Platform
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String         @id @default(cuid())
+  email         String         @unique
+  name          String?
+  phone         String?        @unique
+  password      String?        // hashed; null for guest users created from bookings
+  role          String         @default("CUSTOMER") // CUSTOMER | ADMIN | FLEET_MANAGER
+  status        String         @default("ACTIVE") // ACTIVE | SUSPENDED | BANNED
+  loyaltyPoints Int            @default(0)
+  loyaltyCreditAED Int         @default(0) // redeemed-point credit applied to next booking
+  referralCode  String?        @unique
+  twoFactorEnabled Boolean     @default(false)
+  twoFactorSecret String?      // base32 TOTP secret (encrypted at rest in prod)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  vehicles      Vehicle[]
+  bookings      Booking[]
+  subscriptions Subscription[]
+  leads         Lead[]
+  tickets       SupportTicket[]
+  addresses     SavedAddress[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model Vehicle {
+  id         String   @id @default(cuid())
+  ownerId    String
+  make       String
+  model      String
+  year       Int?
+  plate      String?
+  type       String   // SEDAN | SUV | LUXURY | SUPERCAR | VAN | FLEET
+  size       String   @default("STANDARD") // STANDARD | LARGE
+  color      String?
+  createdAt  DateTime @default(now())
+  owner      User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  bookings   Booking[]
+}
+
+model Service {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  description String
+  basePrice   Float
+  durationMin Int
+  category    String   // WASH | DETAIL | COATING | ADDON
+  icon        String?
+  popular     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+model Booking {
+  id           String   @id @default(cuid())
+  reference    String   @unique
+  customerId   String?
+  vehicleId    String?
+  vehicleType  String
+  serviceId    String?
+  serviceName  String
+  addonsJson   String   @default("[]") // JSON string of addon names
+  location     String
+  area         String?
+  lat          Float?
+  lng          Float?
+  scheduledAt  DateTime
+  status       String   @default("PENDING") // PENDING | CONFIRMED | IN_PROGRESS | COMPLETED | CANCELLED
+  paymentMethod String  @default("CARD")
+  paymentStatus String  @default("PENDING")
+  basePrice    Float
+  addonsPrice  Float    @default(0)
+  surcharge    Float    @default(0)
+  discount     Float    @default(0)
+  total        Float
+  paymentIntentId String? // Stripe PaymentIntent ID — required for real refunds
+  source       String   @default("WEBSITE") // WEBSITE | ADS | REFERRAL
+  recurring    String   @default("none") // none | weekly | biweekly | monthly
+  notes        String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  customer     User?    @relation(fields: [customerId], references: [id])
+  vehicle      Vehicle? @relation(fields: [vehicleId], references: [id])
+
+  @@index([customerId])
+  @@index([status])
+  @@index([scheduledAt])
+  @@index([area])
+  @@index([createdAt])
+}
+
+model Subscription {
+  id         String   @id @default(cuid())
+  customerId String
+  plan       String   // SILVER | GOLD | PLATINUM
+  status     String   @default("ACTIVE") // ACTIVE | PAUSED | CANCELLED
+  washesUsed Int      @default(0)
+  washesLimit Int     // -1 for unlimited
+  pricePerMonth Float
+  startDate  DateTime @default(now())
+  nextBilling DateTime
+  createdAt  DateTime @default(now())
+  customer   User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+model Lead {
+  id         String   @id @default(cuid())
+  name       String
+  email      String?
+  phone      String
+  source     String   // GOOGLE_ADS | META_ADS | ORGANIC | REFERRAL | DIRECT
+  type       String   @default("INDIVIDUAL") // INDIVIDUAL | FLEET | CORPORATE
+  interest   String?  // service interested in
+  message    String?
+  notes      String   @default("[]") // JSON array of { text, authorId, createdAt }
+  score      Int      @default(50)
+  status     String   @default("NEW") // NEW | CONTACTED | QUALIFIED | WON | LOST
+  followUpAt DateTime?
+  customerId String?
+  createdAt  DateTime @default(now())
+  customer   User?    @relation(fields: [customerId], references: [id])
+
+  @@index([status])
+  @@index([source])
+  @@index([createdAt])
+  @@index([followUpAt])
+}
+
+model FleetContract {
+  id            String   @id @default(cuid())
+  companyName   String
+  contactName   String
+  contactPhone  String
+  contactEmail  String?
+  vehicleCount  Int
+  serviceFrequency String // WEEKLY | BIWEEKLY | MONTHLY
+  monthlyValue  Float
+  status        String   @default("PROSPECT") // PROSPECT | NEGOTIATING | ACTIVE | EXPIRED
+  createdAt     DateTime @default(now())
+}
+
+model Review {
+  id         String   @id @default(cuid())
+  authorName String
+  authorRole String?
+  rating     Int
+  comment    String
+  source     String   @default("GOOGLE") // GOOGLE | INTERNAL | VIDEO
+  area       String?
+  approved   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+}
+
+model SupportTicket {
+  id         String   @id @default(cuid())
+  customerId String?
+  subject    String
+  message    String
+  status     String   @default("OPEN") // OPEN | IN_PROGRESS | RESOLVED
+  priority   String   @default("NORMAL")
+  createdAt  DateTime @default(now())
+  customer   User?    @relation(fields: [customerId], references: [id])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  session   String
+  role      String   // user | assistant
+  content   String
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  action    String   // BOOKING_CREATED, LEAD_UPDATED, STATUS_CHANGED, LOGIN, etc.
+  entity    String   // booking | lead | user | fleet | subscription
+  entityId  String?
+  metadata  String   @default("{}") // JSON string
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+}
+
+model SavedAddress {
+  id        String   @id @default(cuid())
+  ownerId   String
+  label     String
+  address   String
+  area      String?
+  lat       Float?
+  lng       Float?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  owner     User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+}
+
+model BlogPost {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  title       String
+  excerpt     String
+  content     String
+  category    String   @default("Guides")
+  tags        String   @default("")
+  coverImage  String?
+  authorName  String   @default("Lustre Team")
+  published   Boolean  @default(true)
+  publishedAt DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([published])
+  @@index([publishedAt])
+  @@index([category])
+}
+
+model CustomScript {
+  id        String   @id @default(cuid())
+  name      String
+  type      String   @default("custom") // gtm | ga4 | meta-pixel | tiktok-pixel | linkedin | clarity | hotjar | custom
+  position  String   @default("head")   // head | body-start | body-end
+  code      String
+  enabled   Boolean  @default(true)
+  notes     String?
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([enabled])
+  @@index([position])
+}
+
+model Waitlist {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String
+  email     String?
+  area      String
+  service   String
+  vehicleType String
+  preferredDate DateTime?
+  status    String   @default("WAITING") // WAITING | OFFERED | CONVERTED | EXPIRED
+  createdAt DateTime @default(now())
+
+  @@index([status])
+  @@index([area])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model WebhookEvent {
+  id        String   @id @default(cuid())
+  provider  String   // stripe | ...
+  eventId   String   @unique // provider event id (idempotency key)
+  type      String
+  processedAt DateTime @default(now())
+
+  @@index([provider])
+  @@index([type])
+}
+
+model SupportMessage {
+  id        String   @id @default(cuid())
+  ticketId  String
+  author    String   // customer | staff
+  message   String
+  createdAt DateTime @default(now())
+
+  @@index([ticketId])
+}
+
+model Staff {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String?
+  email     String?
+  role      String   @default("CREW") // CREW | LEAD | MANAGER
+  areas     String   @default("[]")   // JSON array of area slugs
+  status    String   @default("ACTIVE") // ACTIVE | OFF_DUTY | TERMINATED
+  hireDate  DateTime @default(now())
+  rating    Float    @default(5.0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+}
+
+model PromoCode {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  description String?
+  type        String   // percent | fixed
+  value       Float    // percentage or fixed AED amount
+  maxUses     Int      @default(1000)
+  uses        Int      @default(0)
+  minSubtotal Float    @default(0)
+  active      Boolean  @default(true)
+  expiresAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([active])
+}
