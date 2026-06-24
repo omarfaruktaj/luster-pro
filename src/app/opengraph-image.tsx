@@ -25,7 +25,9 @@ export default async function Image() {
         {/* Logo */}
         <div style={{ display: "flex", alignItems: "center", gap: "16px", marginBottom: "32px" }}>
           <div style={{ width: "56px", height: "56px", borderRadius: "14px", background: "linear-gradient(135deg, #E6C869, #D4AF37, #B8902A)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <span style={{ fontSize: "32px" }}>🚿</span>
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="#07111F" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+            </svg>
           </div>
           <span style={{ fontSize: "36px", fontWeight: 600, color: "#F7F8FA", fontFamily: "serif" }}>Lustre</span>
         </div>
@@ -48,7 +50,17 @@ export default async function Image() {
         {/* Stats */}
         <div style={{ display: "flex", gap: "48px", marginTop: "40px" }}>
           {[
-            { value: "4.9★", label: "2,147 reviews" },
+            { 
+              value: (
+                <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+                  4.9
+                  <svg width="28" height="28" viewBox="0 0 24 24" fill="#D4AF37" xmlns="http://www.w3.org/2000/svg">
+                    <path d="M12 2L15.09 8.26L22 9.27L17 14.14L18.18 21.02L12 17.77L5.82 21.02L7 14.14L2 9.27L8.91 8.26L12 2Z" />
+                  </svg>
+                </div>
+              ), 
+              label: "2,147 reviews" 
+            },
             { value: "127,840+", label: "cars serviced" },
             { value: "38 min", label: "avg response" },
           ].map((s, i) => (
